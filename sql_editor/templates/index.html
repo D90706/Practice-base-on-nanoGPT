@@ -1,0 +1,464 @@
+./little_language_model/sql_editor/templates/index.html</path>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL 智能续写编辑器</title>
+    
+    <!-- CodeMirror 5 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/theme/dracula.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/sql/sql.min.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', -apple-system, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            background: #16213e;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #0f3460;
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #e94560;
+        }
+        
+        .header .subtitle {
+            font-size: 12px;
+            color: #888;
+            margin-left: 12px;
+        }
+        
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 13px;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        .status-dot.ready { background: #4ecca3; }
+        .status-dot.busy { background: #e94560; animation: pulse 1s infinite; }
+        .status-dot.idle { background: #888; }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 16px 24px;
+            gap: 12px;
+        }
+        
+        .editor-wrapper {
+            flex: 1;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #0f3460;
+        }
+        
+        .CodeMirror {
+            height: 100% !important;
+            font-size: 15px;
+            line-height: 1.6;
+            font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+        }
+        
+        .CodeMirror-gutters {
+            background: #16213e;
+            border-right: 1px solid #0f3460;
+        }
+        
+        .completion-hint {
+            color: #aaa !important;
+            opacity: 0.6;
+        }
+        
+        .footer {
+            background: #16213e;
+            padding: 8px 24px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #666;
+            border-top: 1px solid #0f3460;
+        }
+        
+        .footer .hint {
+            color: #4ecca3;
+        }
+        
+        .footer .key {
+            background: #0f3460;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            margin: 0 2px;
+        }
+        
+        .settings {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            font-size: 13px;
+        }
+        
+        .settings label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #aaa;
+        }
+        
+        .settings input[type="range"] {
+            width: 80px;
+            accent-color: #e94560;
+        }
+        
+        .settings input[type="number"] {
+            width: 50px;
+            background: #0f3460;
+            border: 1px solid #333;
+            color: #e0e0e0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        
+        .settings .value {
+            color: #4ecca3;
+            min-width: 24px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>SQL 智能续写编辑器</h1>
+            <span class="subtitle">nanoGPT · 光标停留 2 秒自动续写</span>
+        </div>
+        <div class="status-bar">
+            <span class="status-dot idle" id="statusDot"></span>
+            <span id="statusText">就绪</span>
+            <span style="color:#666">|</span>
+            <span id="modelInfo">模型: --</span>
+        </div>
+    </div>
+    
+    <div class="editor-container">
+        <div class="editor-wrapper">
+            <textarea id="editor"></textarea>
+        </div>
+        
+        <div class="settings">
+            <label>
+                温度
+                <input type="range" id="temperature" min="0.1" max="1.0" step="0.1" value="0.3">
+                <span class="value" id="tempValue">0.3</span>
+            </label>
+            <label>
+                续写长度
+                <input type="number" id="maxTokens" value="80" min="20" max="300" step="10">
+            </label>
+            <label>
+                <input type="checkbox" id="autoComplete" checked>
+                自动续写
+            </label>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <span><span class="key">Tab</span> 接受续写 <span class="key">Esc</span> 取消</span>
+        <span class="hint" id="hintText">输入 SQL，光标停留 2 秒自动续写...</span>
+    </div>
+    
+    <script>
+        // ========== 状态 ==========
+        let editor = null;
+        let completionTimer = null;
+        let isCompleting = false;
+        let completionData = null; // { text, from, to, mark }
+        let lastCursorActivity = 0;
+        let suppressCursorActivity = false; // 防止 setCursor 触发递归
+        
+        const IDLE_DELAY = 2000;
+        
+        // ========== 初始化 ==========
+        function initEditor() {
+            const textarea = document.getElementById('editor');
+            editor = CodeMirror.fromTextArea(textarea, {
+                mode: 'text/x-sql',
+                theme: 'dracula',
+                lineNumbers: true,
+                lineWrapping: true,
+                autofocus: true,
+                extraKeys: {
+                    'Tab': handleTab,
+                    'Esc': handleEsc,
+                }
+            });
+            
+            editor.on('cursorActivity', onCursorActivity);
+            editor.on('change', onEditorChange);
+            
+            editor.setValue('SELECT ');
+            editor.setCursor({ line: 0, ch: 7 });
+            editor.focus();
+        }
+        
+        // ========== 事件处理 ==========
+        function onCursorActivity() {
+            if (suppressCursorActivity) return;
+            
+            lastCursorActivity = Date.now();
+            
+            // 如果有续写，取消它
+            if (completionData) {
+                removeCompletion();
+            }
+            
+            if (!document.getElementById('autoComplete').checked) return;
+            
+            if (completionTimer) clearTimeout(completionTimer);
+            completionTimer = setTimeout(checkAndComplete, IDLE_DELAY);
+        }
+        
+        function onEditorChange() {
+            if (completionData) {
+                const doc = editor.getDoc();
+                try {
+                    const text = doc.getRange(completionData.from, completionData.to);
+                    if (text !== completionData.text) {
+                        if (completionData.mark) {
+                            try { completionData.mark.clear(); } catch(e) {}
+                        }
+                        completionData = null;
+                    }
+                } catch(e) {
+                    completionData = null;
+                }
+            }
+        }
+        
+        // ========== 续写逻辑 ==========
+        async function checkAndComplete() {
+            if (isCompleting) return;
+            if (completionData) return;
+            
+            const elapsed = Date.now() - lastCursorActivity;
+            if (elapsed < IDLE_DELAY - 100) return;
+            
+            const text = editor.getValue();
+            const cursor = editor.getCursor();
+            const textBeforeCursor = text.substring(0, editor.indexFromPos(cursor));
+            
+            const prompt = textBeforeCursor.trim();
+            if (!prompt || prompt.length < 3) return;
+            
+            setStatus('busy', '续写中...');
+            isCompleting = true;
+            
+            try {
+                const response = await fetch('/api/complete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: prompt,
+                        max_tokens: parseInt(document.getElementById('maxTokens').value)
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.completion) {
+                    showCompletion(data.completion);
+                } else {
+                    setStatus('idle', '无续写结果');
+                }
+            } catch (err) {
+                setStatus('idle', '请求失败: ' + err.message);
+            } finally {
+                isCompleting = false;
+            }
+        }
+        
+        // ========== 显示续写 ==========
+        function showCompletion(text) {
+            if (completionData) {
+                removeCompletion();
+            }
+            
+            const cursor = editor.getCursor();
+            const doc = editor.getDoc();
+            
+            const lines = text.split('\n');
+            const to = {
+                line: cursor.line + lines.length - 1,
+                ch: (lines.length === 1) ? cursor.ch + text.length : lines[lines.length - 1].length
+            };
+            
+            // 插入文本
+            doc.replaceRange(text, cursor);
+            
+            // 标记为灰色
+            const mark = doc.markText(cursor, to, {
+                className: 'completion-hint',
+                clearOnEnter: false
+            });
+            
+            // 保存续写信息
+            completionData = {
+                text: text,
+                from: cursor,
+                to: to,
+                mark: mark
+            };
+            
+            // 光标回到原始位置（抑制 cursorActivity 事件）
+            suppressCursorActivity = true;
+            editor.setCursor(cursor);
+            suppressCursorActivity = false;
+            
+            setStatus('idle', '按 Tab 接受续写，按 Esc 取消');
+            document.getElementById('hintText').textContent = 
+                `续写 ${text.length} 字符 · 按 Tab 接受`;
+        }
+        
+        // ========== 移除续写 ==========
+        function removeCompletion() {
+            if (!completionData) return;
+            
+            const data = completionData;
+            const from = data.from;
+            const to = data.to;
+            
+            // 先清除标记
+            if (data.mark) {
+                try { data.mark.clear(); } catch(e) {}
+            }
+            completionData = null;
+            
+            // 删除续写文本
+            const doc = editor.getDoc();
+            doc.replaceRange('', from, to);
+            
+            // 光标移回起始位置
+            suppressCursorActivity = true;
+            editor.setCursor(from);
+            suppressCursorActivity = false;
+        }
+        
+        // ========== 接受续写 ==========
+        function acceptCompletion() {
+            if (!completionData) return false;
+            
+            const text = completionData.text;
+            const from = completionData.from;
+            
+            // 清除标记（保留文本）
+            if (completionData.mark) {
+                try { completionData.mark.clear(); } catch(e) {}
+            }
+            
+            const lines = text.split('\n');
+            const to = {
+                line: from.line + lines.length - 1,
+                ch: (lines.length === 1) ? from.ch + text.length : lines[lines.length - 1].length
+            };
+            
+            completionData = null;
+            
+            // 光标移到续写末尾
+            suppressCursorActivity = true;
+            editor.setCursor(to);
+            suppressCursorActivity = false;
+            editor.focus();
+            
+            setStatus('idle', '已接受续写');
+            document.getElementById('hintText').textContent = '续写已接受，继续输入...';
+            return true;
+        }
+        
+        // ========== 取消续写 ==========
+        function cancelCompletion() {
+            if (!completionData) return;
+            removeCompletion();
+            editor.focus();
+            setStatus('idle', '已取消续写');
+        }
+        
+        // ========== 键盘处理 ==========
+        function handleTab() {
+            if (acceptCompletion()) {
+                // 已处理
+            } else {
+                // 插入 4 空格
+                const cursor = editor.getCursor();
+                editor.getDoc().replaceRange('    ', cursor);
+                suppressCursorActivity = true;
+                editor.setCursor({ line: cursor.line, ch: cursor.ch + 4 });
+                suppressCursorActivity = false;
+            }
+        }
+        
+        function handleEsc() {
+            cancelCompletion();
+        }
+        
+        // ========== 状态更新 ==========
+        function setStatus(state, text) {
+            const dot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            dot.className = 'status-dot ' + state;
+            statusText.textContent = text;
+        }
+        
+        // ========== 设置事件 ==========
+        document.getElementById('temperature').addEventListener('input', function() {
+            document.getElementById('tempValue').textContent = this.value;
+        });
+        
+        // ========== 启动 ==========
+        initEditor();
+        
+        fetch('/api/health')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('modelInfo').textContent = '模型: 已加载';
+                setStatus('ready', '就绪');
+            })
+            .catch(err => {
+                document.getElementById('modelInfo').textContent = '模型: 未连接';
+                setStatus('idle', '后端未连接');
+            });
+    </script>
+</body>
+</html>

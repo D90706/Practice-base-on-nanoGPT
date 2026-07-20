@@ -1,0 +1,47 @@
+# VJSPAI插件配置文件
+# 配置文件说明：https://www.vjsp.net/support/zh/vjsp_assistant/start/vjspai-link.html
+vjspai:
+  # 数据源配置
+  datasource:
+    # 数据库驱动
+    driverClassName: 
+    #driverClassName: org.postgresql.Driver
+    #driverClassName: com.mysql.cj.jdbc.Driver
+    #driverClassName: dm.jdbc.driver.DmDriver
+    # 数据库连接地址
+    url: 
+    #url: jdbc:postgresql://127.0.0.1:5432/xxx
+    #url: jdbc:mysql://127.0.0.1:3306/xxx?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+    #url: jdbc:dm://127.0.0.1:5236/xxx?allowMultiQueries=true&useUnicode=true&characterEncoding=UTF-8&useSSL=true&&useOldAliasMetadataBehavior=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    # 数据库用户名
+    username: 
+    #username: xxx
+    # 数据库密码
+    # 加密密码：
+    # 密钥生成方式 ：使用配套的应用项目中 SM4Utils.java 的 generateHexKey() 方法生成密钥，配置到 下方 sm4-key中
+    # 敏感信息加密方式： SM4Utils.java 的 encrypt("要加密字符串", "密钥") 方法加密。
+    #password: ENC(xxxxx)
+    # 明文密码
+    password: 
+  # VJSP文件路径
+  resources: 
+    # 静态资源路径
+    staticPath: src/main/resources/static/
+    # 逻辑文件
+    mappingPath: src/main/resources/vjsp-mapping/
+    # 生成html模板路径
+    templatePath: src/main/resources/template/html-template.html
+  # 国际化
+  i18n:
+    list: zh_CN,en_US
+    default: zh_CN
+  # 应用访问地址
+  appUrl: http://localhost:8070/
+
+# ENC加密配置
+jasypt:
+  encryptor:
+    # SM4密钥（32位十六进制字符串）
+    sm4-key: 2fe4b2696b85208e81d30a71c44fb482
+    # 加密类
+    bean: jasyptStringEncryptor
